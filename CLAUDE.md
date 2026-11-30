@@ -280,10 +280,10 @@ There's no automated test suite. Verify changes in a real browser against the lo
 | 7141ee6 | Sharing with other people: first-launch program chooser + templates, one-tap share-sheet backup, last-backup date, Home backup reminder, persistent storage request |
 | 141879e | Install card on Home and the first-launch chooser: Android install button, iPhone Add to Home Screen steps |
 | c54ed2c | Girlfriend's program as the "Lower/Upper 2x a week" template with starting weights; single rep targets show as one number; no RIR label when there is no target |
-| 28f20c2 (branch `stall-flags`, not merged or deployed) | Stalled exercises and muscle groups: `src/muscleGroups.js`, muscle group in the exercise editor, Stalled section on Progress, note on workout cards |
-| (branch `stall-flags`, not merged or deployed) | Wrapped end-of-year recap (`wrappedStats.js`, `Wrapped.jsx`), progression maths moved to `src/progression.js`, `npm run check` |
+| 28f20c2 | Stalled exercises and muscle groups: `src/muscleGroups.js`, muscle group in the exercise editor, Stalled section on Progress, note on workout cards |
+| 74f29ab | Wrapped end-of-year recap (`wrappedStats.js`, `Wrapped.jsx`), progression maths moved to `src/progression.js`, `npm run check` |
 
-Everything above except the `stall-flags` rows is deployed to GitHub Pages (live bundle `index-CW-kbWqI.js` as of c54ed2c). Pushing doesn't deploy: compare `dist/assets/index-*.js` with the live page to know what's actually live.
+Everything above is deployed to GitHub Pages (live bundle `index-C63W89L-.js` as of 74f29ab). Pushing doesn't deploy: compare `dist/assets/index-*.js` with the live page to know what's actually live.
 
 ## 13. Known limitations and tech debt
 
