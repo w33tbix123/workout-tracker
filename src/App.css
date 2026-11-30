@@ -2968,7 +2968,7 @@ button svg {
    so this runs on navigation, not on every render. Fixed children are
    excluded: a transform would break their fixed positioning. */
 .app
-  > *:not(.bottom-nav):not(.back-button):not(.fixed-start-workout-area):not(.history-edit-actions):not(.form-overlay) {
+  > *:not(.bottom-nav):not(.back-button):not(.fixed-start-workout-area):not(.history-edit-actions):not(.form-overlay):not(.wrapped-overlay) {
   animation: screen-enter var(--dur) var(--ease-out) both;
 }
 
@@ -3022,7 +3022,7 @@ button svg {
 
 @media (prefers-reduced-motion: reduce) {
   .app
-    > *:not(.bottom-nav):not(.back-button):not(.fixed-start-workout-area):not(.history-edit-actions):not(.form-overlay),
+    > *:not(.bottom-nav):not(.back-button):not(.fixed-start-workout-area):not(.history-edit-actions):not(.form-overlay):not(.wrapped-overlay),
   .form-sheet {
     animation-name: fade-in;
   }
@@ -3153,4 +3153,604 @@ button svg {
 
   font-size: 12px;
   line-height: 1.45;
+}
+
+/* ============================================================
+   WRAPPED (end-of-year recap)
+   The one screen that is allowed to be loud: full-bleed slides with
+   very large type. It still uses only the colours of the app; the
+   "tone" of each slide picks which one.
+   ============================================================ */
+
+/* Home card that opens it. */
+.wrapped-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+
+  width: 100%;
+
+  margin-bottom: 22px;
+
+  padding: 18px 16px 18px 18px;
+
+  border: 1px solid rgba(239, 130, 120, 0.34);
+  border-radius: var(--radius-card);
+
+  background:
+    radial-gradient(
+      120% 140% at 100% 0%,
+      rgba(239, 130, 120, 0.3),
+      transparent 60%
+    ),
+    radial-gradient(
+      90% 120% at 0% 100%,
+      rgba(141, 180, 242, 0.16),
+      transparent 60%
+    ),
+    var(--surface);
+  color: var(--text);
+
+  text-align: left;
+}
+
+.wrapped-card strong {
+  display: block;
+
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.wrapped-card p {
+  margin-top: 3px;
+
+  color: var(--text-soft);
+
+  font-size: 13px;
+}
+
+.wrapped-card-play {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+
+  width: 44px;
+  height: 44px;
+
+  border-radius: 50%;
+
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+/* The story. */
+.wrapped-overlay {
+  position: fixed;
+  z-index: 1050;
+  inset: 0;
+
+  display: flex;
+  justify-content: center;
+
+  background: #000;
+
+  animation: fade-in var(--dur) var(--ease-out) both;
+}
+
+.wrapped-stage {
+  --tone: var(--accent);
+  --tone-glow: rgba(239, 130, 120, 0.3);
+
+  position: relative;
+
+  overflow: hidden;
+
+  width: min(460px, 100%);
+  height: 100dvh;
+
+  background:
+    radial-gradient(
+      130% 60% at 100% 0%,
+      var(--tone-glow),
+      transparent 62%
+    ),
+    radial-gradient(
+      100% 50% at 0% 100%,
+      var(--tone-glow),
+      transparent 68%
+    ),
+    var(--bg);
+}
+
+.wrapped-stage.tone-green {
+  --tone: var(--green);
+  --tone-glow: rgba(123, 215, 154, 0.24);
+}
+
+.wrapped-stage.tone-blue {
+  --tone: var(--blue);
+  --tone-glow: rgba(141, 180, 242, 0.26);
+}
+
+.wrapped-stage.tone-yellow {
+  --tone: var(--yellow);
+  --tone-glow: rgba(239, 188, 98, 0.22);
+}
+
+.wrapped-progress {
+  position: absolute;
+  z-index: 3;
+
+  top: calc(10px + env(safe-area-inset-top));
+  left: 12px;
+  right: 12px;
+
+  display: flex;
+  gap: 4px;
+}
+
+.wrapped-progress span {
+  flex: 1;
+
+  height: 3px;
+
+  border-radius: var(--radius-pill);
+
+  background: rgba(255, 255, 255, 0.2);
+
+  transition: background-color var(--dur) var(--ease-out);
+}
+
+.wrapped-progress span.seen {
+  background: var(--text);
+}
+
+.wrapped-close {
+  position: absolute;
+  z-index: 4;
+
+  top: calc(24px + env(safe-area-inset-top));
+  left: 12px;
+
+  display: grid;
+  place-items: center;
+
+  width: 40px;
+  height: 40px;
+
+  border: none;
+  border-radius: 50%;
+
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+/* Invisible tap zones: the left third goes back, the rest goes forward. */
+.wrapped-zone {
+  position: absolute;
+  z-index: 1;
+
+  top: 0;
+  bottom: 0;
+
+  border: none;
+
+  background: none;
+
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wrapped-zone.previous {
+  left: 0;
+
+  width: 32%;
+}
+
+.wrapped-zone.next {
+  right: 0;
+
+  width: 68%;
+}
+
+.wrapped-zone:active:not(:disabled) {
+  transform: none;
+}
+
+/* Sits above the tap zones but lets taps through, except on its own
+   buttons. */
+.wrapped-slide {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+
+  padding:
+    calc(84px + env(safe-area-inset-top))
+    26px
+    calc(40px + env(safe-area-inset-bottom));
+
+  pointer-events: none;
+}
+
+.wrapped-slide button {
+  pointer-events: auto;
+}
+
+/* Each line rises in turn. */
+.wrapped-slide > * {
+  animation: wrapped-rise 520ms var(--ease-out) both;
+}
+
+.wrapped-slide > *:nth-child(2) {
+  animation-delay: 70ms;
+}
+
+.wrapped-slide > *:nth-child(3) {
+  animation-delay: 140ms;
+}
+
+.wrapped-slide > *:nth-child(4) {
+  animation-delay: 210ms;
+}
+
+.wrapped-slide > *:nth-child(n + 5) {
+  animation-delay: 280ms;
+}
+
+@keyframes wrapped-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.wrapped-logo {
+  width: 84px;
+  height: 84px;
+
+  margin-bottom: 26px;
+
+  border-radius: 22px;
+}
+
+.wrapped-kicker {
+  color: var(--text-soft);
+
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.wrapped-hero {
+  margin-top: 6px;
+
+  color: var(--tone);
+
+  font-size: clamp(84px, 27vw, 124px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 0.95;
+  letter-spacing: -0.045em;
+}
+
+/* A name rather than a number. */
+.wrapped-hero.text {
+  font-size: clamp(40px, 12.5vw, 56px);
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.wrapped-unit {
+  margin-top: 8px;
+
+  color: var(--text);
+
+  font-size: 26px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.wrapped-caption {
+  max-width: 34ch;
+
+  margin-top: 22px;
+
+  color: var(--text);
+
+  font-size: 18px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-detail {
+  max-width: 36ch;
+
+  margin-top: 12px;
+
+  color: var(--text-soft);
+
+  font-size: 15px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-hint {
+  margin-top: 44px;
+
+  color: var(--muted);
+
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Top five. */
+.wrapped-list {
+  display: grid;
+  gap: 2px;
+
+  margin: 26px 0 0;
+
+  padding: 0;
+
+  list-style: none;
+}
+
+.wrapped-list li {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 10px;
+
+  padding: 9px 0;
+
+  border-top: 1px solid var(--line-strong);
+
+  font-size: 16px;
+}
+
+.wrapped-list-rank {
+  color: var(--tone);
+
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.wrapped-list-name {
+  overflow: hidden;
+
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wrapped-list-value {
+  color: var(--text-soft);
+
+  font-variant-numeric: tabular-nums;
+}
+
+/* Muscle share bars. */
+.wrapped-bars {
+  display: grid;
+  gap: 12px;
+
+  margin-top: 28px;
+}
+
+.wrapped-bar-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 10px;
+
+  color: var(--text-soft);
+
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.wrapped-bar-track {
+  height: 10px;
+
+  border-radius: var(--radius-pill);
+
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.wrapped-bar-fill {
+  height: 100%;
+
+  border-radius: var(--radius-pill);
+
+  background: var(--tone);
+}
+
+.wrapped-bar-value {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Workouts per weekday. */
+.wrapped-week {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 8px;
+
+  margin-top: 26px;
+}
+
+.wrapped-week-day {
+  display: grid;
+  gap: 8px;
+
+  color: var(--muted);
+
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.wrapped-week-track {
+  display: flex;
+  align-items: flex-end;
+
+  height: 96px;
+
+  border-radius: 8px;
+
+  background: rgba(255, 255, 255, 0.07);
+}
+
+.wrapped-week-fill {
+  width: 100%;
+  min-height: 0;
+
+  border-radius: 8px;
+
+  background: rgba(255, 255, 255, 0.34);
+}
+
+.wrapped-week-day.top {
+  color: var(--text);
+}
+
+.wrapped-week-day.top .wrapped-week-fill {
+  background: var(--tone);
+}
+
+/* Last slide. */
+.wrapped-summary {
+  display: grid;
+  gap: 0;
+
+  margin: 18px 0 0;
+}
+
+.wrapped-summary > div {
+  padding: 11px 0;
+
+  border-top: 1px solid var(--line-strong);
+}
+
+.wrapped-summary dt {
+  color: var(--muted);
+
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wrapped-summary dd {
+  margin-top: 2px;
+
+  font-size: 20px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+
+  overflow-wrap: anywhere;
+}
+
+.wrapped-summary .type dd {
+  color: var(--tone);
+
+  font-size: 28px;
+}
+
+.wrapped-actions {
+  display: grid;
+  grid-template-columns: 1.3fr 0.7fr;
+  gap: 10px;
+
+  margin-top: 22px;
+}
+
+.wrapped-share-button,
+.wrapped-done-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 52px;
+
+  border: none;
+  border-radius: var(--radius-button);
+
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.wrapped-share-button {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+
+.wrapped-share-button:disabled {
+  opacity: 0.6;
+}
+
+.wrapped-done-button {
+  background: rgba(255, 255, 255, 0.1);
+  color: var(--text);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wrapped-slide > * {
+    animation-name: fade-in;
+    animation-delay: 0ms;
+  }
+}
+
+/* Short screens: keep the biggest slides inside the viewport. */
+@media (max-height: 700px) {
+  .wrapped-hero {
+    font-size: clamp(64px, 22vw, 96px);
+  }
+
+  .wrapped-week-track {
+    height: 64px;
+  }
+
+  .wrapped-caption {
+    margin-top: 14px;
+
+    font-size: 16px;
+  }
+}
+
+@media (max-height: 700px) {
+  .wrapped-summary > div {
+    padding: 7px 0;
+  }
+
+  .wrapped-summary dd {
+    font-size: 17px;
+  }
+
+  .wrapped-summary .type dd {
+    font-size: 23px;
+  }
+
+  .wrapped-actions {
+    margin-top: 14px;
+  }
+
+  .wrapped-share-button,
+  .wrapped-done-button {
+    min-height: 46px;
+  }
 }

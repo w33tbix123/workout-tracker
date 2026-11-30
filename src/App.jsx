@@ -54,6 +54,28 @@ import {
 import { InstallBanner } from "./InstallBanner.jsx";
 
 import {
+  PROGRESSION_REP_MAX,
+  PROGRESSION_REP_MIN,
+  STALL_RECENT_DAYS,
+  STALL_SESSION_COUNT,
+  calculateE1RM,
+  getBestSet,
+  getProgressStatus,
+  getRIRValue,
+  getStallState,
+  parseDecimal,
+  resolveExerciseProgress,
+} from "./progression.js";
+
+import { WrappedStory } from "./Wrapped.jsx";
+
+import {
+  buildWrapped,
+  getWrappedPreviewYear,
+  getWrappedYear,
+} from "./wrappedStats.js";
+
+import {
   MUSCLE_GROUPS,
   getMuscleGroup,
   getMuscleGroupLabel,
@@ -101,66 +123,6 @@ function getSetNote(value) {
       0,
       SET_NOTE_MAX_LENGTH
     );
-}
-
-function parseDecimal(value) {
-  if (
-    value === "" ||
-    value === null ||
-    value === undefined
-  ) {
-    return null;
-  }
-
-  const normalized = String(value)
-    .replace(",", ".")
-    .trim();
-
-  const number = Number(normalized);
-
-  return Number.isFinite(number)
-    ? number
-    : null;
-}
-
-// Blank RIR always means 0 RIR.
-function getRIRValue(value) {
-  const parsed = parseDecimal(value);
-
-  return parsed === null
-    ? 0
-    : parsed;
-}
-
-function calculateE1RM(
-  weight,
-  reps,
-  rir = 0
-) {
-  const w = parseDecimal(weight);
-  const r = parseDecimal(reps);
-
-  if (
-    w === null ||
-    r === null ||
-    w <= 0 ||
-    r <= 0
-  ) {
-    return 0;
-  }
-
-  const rirValue = Math.max(
-    0,
-    getRIRValue(rir)
-  );
-
-  const effectiveReps =
-    r + rirValue;
-
-  return (
-    w *
-    (1 + effectiveReps / 30)
-  );
 }
 
 // Formatters are created once: toLocaleDateString with options builds a
@@ -362,275 +324,9 @@ function getTotalVolume(sets = []) {
   );
 }
 
-function getProgressStatus(percentageChange) {
-  const SAME_THRESHOLD = 0.05;
-
-  if (percentageChange > SAME_THRESHOLD) {
-    return "improved";
-  }
-
-  if (percentageChange < -SAME_THRESHOLD) {
-    return "regressed";
-  }
-
-  return "same";
-}
-
-// The user trains in a fixed rep range. Any time the weight goes UP while
-// the reps stay within the working range, that is always counted as
-// progression, regardless of what the RIR-adjusted e1RM estimate says.
-const PROGRESSION_REP_MIN = 5;
-const PROGRESSION_REP_MAX = 8;
-
-// Returns the single best set of a list by RIR-adjusted e1RM,
-// carrying the raw weight/reps so progression can be judged by load.
-// 0 kg (bodyweight) sets count too: their e1RM is 0, so they are ranked
-// by reps + RIR (`effectiveReps`) and only win when nothing is loaded.
-function getBestSet(sets = []) {
-  let best = null;
-
-  for (const set of sets) {
-    const weight = parseDecimal(set.weight);
-    const reps = parseDecimal(set.reps);
-
-    if (
-      weight === null ||
-      reps === null ||
-      weight < 0 ||
-      reps <= 0
-    ) {
-      continue;
-    }
-
-    const rir = getRIRValue(set.rir);
-
-    const score = calculateE1RM(
-      weight,
-      reps,
-      rir
-    );
-
-    const effectiveReps =
-      reps + rir;
-
-    if (
-      !best ||
-      score > best.score ||
-      (score === best.score &&
-        effectiveReps >
-          best.effectiveReps)
-    ) {
-      best = {
-        weight,
-        reps,
-        score,
-        effectiveReps,
-      };
-    }
-  }
-
-  return best;
-}
-
-// Decide how an exercise progressed from one performance to the next.
-// `current` and `previous` are best-set objects
-// { weight, reps, score, effectiveReps }.
-// Rule: weight up + reps within working range => always "improved".
-// Bodyweight (0 kg) vs bodyweight is judged by reps + RIR; switching
-// between bodyweight and loaded is a new baseline (not comparable).
-function resolveExerciseProgress(
-  current,
-  previous
-) {
-  if (!previous) {
-    return {
-      status: "new",
-      percentageChange: null,
-      source: "new",
-    };
-  }
-
-  const currentBodyweight =
-    current.weight === 0;
-
-  const previousBodyweight =
-    previous.weight === 0;
-
-  if (
-    currentBodyweight !==
-    previousBodyweight
-  ) {
-    return {
-      status: "new",
-      percentageChange: null,
-      source: "new",
-    };
-  }
-
-  if (currentBodyweight) {
-    const previousReps =
-      previous.effectiveReps ??
-      previous.reps;
-
-    const currentReps =
-      current.effectiveReps ??
-      current.reps;
-
-    const repsPct =
-      previousReps > 0
-        ? ((currentReps -
-            previousReps) /
-            previousReps) *
-          100
-        : 0;
-
-    return {
-      status:
-        getProgressStatus(repsPct),
-      percentageChange: repsPct,
-      source: "reps",
-    };
-  }
-
-  const weightUp =
-    current.weight > previous.weight;
-
-  const inRange =
-    current.reps >=
-      PROGRESSION_REP_MIN &&
-    current.reps <=
-      PROGRESSION_REP_MAX;
-
-  if (
-    weightUp &&
-    inRange
-  ) {
-    const weightPct =
-      previous.weight > 0
-        ? ((current.weight -
-            previous.weight) /
-            previous.weight) *
-          100
-        : 0;
-
-    return {
-      status: "improved",
-      percentageChange: weightPct,
-      source: "weight",
-    };
-  }
-
-  const pct =
-    previous.score > 0
-      ? ((current.score -
-          previous.score) /
-          previous.score) *
-        100
-      : 0;
-
-  return {
-    status:
-      getProgressStatus(pct),
-    percentageChange: pct,
-    source: "e1rm",
-  };
-}
-
 // ============================================================
 // STALLED EXERCISES
 // ============================================================
-
-// An exercise is stalled once this many sessions in a row have failed to
-// beat its previous level.
-const STALL_SESSION_COUNT = 3;
-
-// Exercises not performed for this long are left out, so an alternative
-// or optional exercise that was dropped doesn't stay flagged forever.
-const STALL_RECENT_DAYS = 60;
-
-// Walks one exercise's performances, oldest first (each
-// { date, best } with `best` from getBestSet), and counts the sessions
-// since it last set a new level.
-//
-// A session is progress only if it is "improved" (resolveExerciseProgress,
-// the same rule History uses) against EVERY earlier level, not just the
-// session before. So dipping and climbing back to where you were is not
-// progress, and neither is swapping between two loads you have already
-// done (100×8 → 102.5×5 → 100×8). Switching between bodyweight and
-// loaded starts a new baseline, as it does everywhere else.
-function getStallState(performances) {
-  let levels = [];
-
-  let sessionsWithoutProgress = 0;
-
-  let lastProgress = null;
-
-  for (const performance of performances) {
-    const best = performance.best;
-
-    if (!best) {
-      continue;
-    }
-
-    const results = levels.map(
-      (level) =>
-        resolveExerciseProgress(
-          best,
-          level.best
-        )
-    );
-
-    const newBaseline =
-      !levels.length ||
-      results.some(
-        (result) =>
-          result.status === "new"
-      );
-
-    if (newBaseline) {
-      levels = [performance];
-
-      sessionsWithoutProgress = 0;
-
-      lastProgress = performance;
-
-      continue;
-    }
-
-    if (
-      results.every(
-        (result) =>
-          result.status ===
-          "improved"
-      )
-    ) {
-      levels.push(performance);
-
-      sessionsWithoutProgress = 0;
-
-      lastProgress = performance;
-
-      continue;
-    }
-
-    sessionsWithoutProgress += 1;
-  }
-
-  return {
-    sessionsWithoutProgress,
-
-    stalled:
-      sessionsWithoutProgress >=
-      STALL_SESSION_COUNT,
-
-    // The performance to beat, and when it was set.
-    level:
-      lastProgress?.best || null,
-
-    since:
-      lastProgress?.date || null,
-  };
-}
 
 // "100 kg × 8": the performance a stalled exercise has to beat.
 function formatStallLevel(best) {
@@ -1576,6 +1272,12 @@ function App() {
     progressSearch,
     setProgressSearch,
   ] = useState("");
+
+  // The end-of-year Wrapped story (Home card, 15 December to 1 January).
+  const [
+    wrappedOpen,
+    setWrappedOpen,
+  ] = useState(false);
 
   // How many months the "Month by month" table shows: 3, 6, 12 or "all".
   const [
@@ -3090,6 +2792,68 @@ function App() {
       },
       []
     );
+
+  // ============================================================
+  // WRAPPED (end-of-year recap)
+  // ============================================================
+
+  // The year on show, or null outside 15 December to 1 January. Worked
+  // out once per launch; ?wrapped on the address previews it any time.
+  const wrappedYear = useMemo(
+    () =>
+      getWrappedPreviewYear(
+        window.location.search
+      ) ?? getWrappedYear(),
+    []
+  );
+
+  // Nothing is read outside the Wrapped dates.
+  const wrappedSource =
+    useLiveQuery(
+      async () => {
+        if (!wrappedYear) {
+          return null;
+        }
+
+        const [
+          days,
+          allExercises,
+          sessions,
+          sets,
+        ] = await Promise.all([
+          db.workoutDays.toArray(),
+          db.exercises.toArray(),
+          db.sessions.toArray(),
+          db.sets.toArray(),
+        ]);
+
+        return {
+          days,
+          exercises:
+            allExercises,
+          sessions,
+          sets,
+        };
+      },
+      [wrappedYear]
+    );
+
+  const wrapped = useMemo(
+    () =>
+      wrappedSource &&
+      historySessions
+        ? buildWrapped({
+            year: wrappedYear,
+            ...wrappedSource,
+            historySessions,
+          })
+        : null,
+    [
+      wrappedYear,
+      wrappedSource,
+      historySessions,
+    ]
+  );
 
   // ============================================================
   // MONTHLY UPPER / LOWER BODY PROGRESSION
@@ -6684,6 +6448,13 @@ function App() {
   // ============================================================
   // BACKUP
   // ============================================================
+
+  const closeWrapped =
+    useCallback(
+      () =>
+        setWrappedOpen(false),
+      []
+    );
 
   async function handleExportBackup() {
     try {
@@ -10542,6 +10313,48 @@ function App() {
       <InstallBanner />
 
       {renderPausedWorkoutBanner()}
+
+      {wrapped && (
+        <button
+          className="wrapped-card"
+          onClick={() =>
+            setWrappedOpen(true)
+          }
+        >
+          <div>
+            <strong>
+              Your {wrapped.year}{" "}
+              Wrapped is here
+            </strong>
+
+            <p>
+              {
+                wrapped.totals
+                  .workouts
+              }{" "}
+              workouts, added up.
+              Tap to watch.
+            </p>
+          </div>
+
+          <span className="wrapped-card-play">
+            <Play
+              size={18}
+              weight="fill"
+              aria-hidden
+            />
+          </span>
+        </button>
+      )}
+
+      {wrappedOpen && wrapped && (
+        <WrappedStory
+          data={wrapped}
+          onClose={
+            closeWrapped
+          }
+        />
+      )}
 
       {renderBackupReminder()}
 
