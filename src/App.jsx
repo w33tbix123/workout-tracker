@@ -35,6 +35,7 @@ import {
   Plus,
   Trash,
   UploadSimple,
+  Warning,
   X,
 } from "@phosphor-icons/react";
 
@@ -51,6 +52,13 @@ import {
 } from "./confirm.js";
 
 import { InstallBanner } from "./InstallBanner.jsx";
+
+import {
+  MUSCLE_GROUPS,
+  getMuscleGroup,
+  getMuscleGroupLabel,
+  inferMuscleGroup,
+} from "./muscleGroups.js";
 
 import "./App.css";
 
@@ -525,6 +533,359 @@ function resolveExerciseProgress(
       getProgressStatus(pct),
     percentageChange: pct,
     source: "e1rm",
+  };
+}
+
+// ============================================================
+// STALLED EXERCISES
+// ============================================================
+
+// An exercise is stalled once this many sessions in a row have failed to
+// beat its previous level.
+const STALL_SESSION_COUNT = 3;
+
+// Exercises not performed for this long are left out, so an alternative
+// or optional exercise that was dropped doesn't stay flagged forever.
+const STALL_RECENT_DAYS = 60;
+
+// Walks one exercise's performances, oldest first (each
+// { date, best } with `best` from getBestSet), and counts the sessions
+// since it last set a new level.
+//
+// A session is progress only if it is "improved" (resolveExerciseProgress,
+// the same rule History uses) against EVERY earlier level, not just the
+// session before. So dipping and climbing back to where you were is not
+// progress, and neither is swapping between two loads you have already
+// done (100×8 → 102.5×5 → 100×8). Switching between bodyweight and
+// loaded starts a new baseline, as it does everywhere else.
+function getStallState(performances) {
+  let levels = [];
+
+  let sessionsWithoutProgress = 0;
+
+  let lastProgress = null;
+
+  for (const performance of performances) {
+    const best = performance.best;
+
+    if (!best) {
+      continue;
+    }
+
+    const results = levels.map(
+      (level) =>
+        resolveExerciseProgress(
+          best,
+          level.best
+        )
+    );
+
+    const newBaseline =
+      !levels.length ||
+      results.some(
+        (result) =>
+          result.status === "new"
+      );
+
+    if (newBaseline) {
+      levels = [performance];
+
+      sessionsWithoutProgress = 0;
+
+      lastProgress = performance;
+
+      continue;
+    }
+
+    if (
+      results.every(
+        (result) =>
+          result.status ===
+          "improved"
+      )
+    ) {
+      levels.push(performance);
+
+      sessionsWithoutProgress = 0;
+
+      lastProgress = performance;
+
+      continue;
+    }
+
+    sessionsWithoutProgress += 1;
+  }
+
+  return {
+    sessionsWithoutProgress,
+
+    stalled:
+      sessionsWithoutProgress >=
+      STALL_SESSION_COUNT,
+
+    // The performance to beat, and when it was set.
+    level:
+      lastProgress?.best || null,
+
+    since:
+      lastProgress?.date || null,
+  };
+}
+
+// "100 kg × 8": the performance a stalled exercise has to beat.
+function formatStallLevel(best) {
+  if (!best) {
+    return "";
+  }
+
+  // Non-breaking spaces, so the figure never wraps mid-way.
+  return `${best.weight} kg × ${best.reps}`;
+}
+
+// Stall state for every exercise in the current program (per exercise
+// record, so per workout day, like History), plus the stalled ones
+// grouped by muscle. Takes plain arrays so it stays a pure function.
+function buildStallReport({
+  splits,
+  days,
+  exercises,
+  sessions,
+  sets,
+}) {
+  const liveSplitIds = new Set(
+    splits
+      .filter(
+        (split) =>
+          !split.archived
+      )
+      .map((split) => split.id)
+  );
+
+  const liveDays = new Map(
+    days
+      .filter(
+        (day) =>
+          !day.archived &&
+          liveSplitIds.has(
+            day.splitId
+          )
+      )
+      .map((day) => [
+        day.id,
+        day,
+      ])
+  );
+
+  const currentExercises =
+    exercises.filter(
+      (exercise) =>
+        !exercise.archived &&
+        liveDays.has(
+          exercise.workoutDayId
+        )
+    );
+
+  const sessionDates = new Map(
+    sessions.map((session) => [
+      session.id,
+      session.date,
+    ])
+  );
+
+  // exerciseId -> sessionId -> sets
+  const setsByExercise =
+    new Map();
+
+  const currentIds = new Set(
+    currentExercises.map(
+      (exercise) => exercise.id
+    )
+  );
+
+  for (const set of sets) {
+    if (
+      !currentIds.has(
+        set.exerciseId
+      ) ||
+      !sessionDates.has(
+        set.sessionId
+      )
+    ) {
+      continue;
+    }
+
+    let bySession =
+      setsByExercise.get(
+        set.exerciseId
+      );
+
+    if (!bySession) {
+      bySession = new Map();
+
+      setsByExercise.set(
+        set.exerciseId,
+        bySession
+      );
+    }
+
+    const list =
+      bySession.get(
+        set.sessionId
+      );
+
+    if (list) {
+      list.push(set);
+    } else {
+      bySession.set(
+        set.sessionId,
+        [set]
+      );
+    }
+  }
+
+  const recentCutoff =
+    Date.now() -
+    STALL_RECENT_DAYS *
+      86400000;
+
+  const byExerciseId = {};
+
+  const tracked = [];
+
+  for (const exercise of currentExercises) {
+    const bySession =
+      setsByExercise.get(
+        exercise.id
+      );
+
+    if (!bySession) {
+      continue;
+    }
+
+    const performances = [
+      ...bySession,
+    ]
+      .map(
+        ([
+          sessionId,
+          sessionSets,
+        ]) => ({
+          date: sessionDates.get(
+            sessionId
+          ),
+
+          best: getBestSet(
+            sessionSets
+          ),
+        })
+      )
+      .filter(
+        (performance) =>
+          performance.best
+      )
+      .sort(
+        (a, b) =>
+          new Date(a.date) -
+          new Date(b.date)
+      );
+
+    const latest =
+      performances[
+        performances.length - 1
+      ];
+
+    if (
+      !latest ||
+      new Date(
+        latest.date
+      ).getTime() <
+        recentCutoff
+    ) {
+      continue;
+    }
+
+    const entry = {
+      ...getStallState(
+        performances
+      ),
+
+      exerciseId: exercise.id,
+
+      name: exercise.name,
+
+      dayName:
+        liveDays.get(
+          exercise.workoutDayId
+        )?.name || "",
+
+      muscleGroup:
+        getMuscleGroup(
+          exercise
+        ),
+    };
+
+    byExerciseId[exercise.id] =
+      entry;
+
+    tracked.push(entry);
+  }
+
+  // Only muscle groups with something stalled, in the fixed
+  // MUSCLE_GROUPS order; inside a group, longest stall first.
+  const groups =
+    MUSCLE_GROUPS.map(
+      (group) => {
+        const members =
+          tracked.filter(
+            (entry) =>
+              entry.muscleGroup ===
+              group.id
+          );
+
+        const stalled = members
+          .filter(
+            (entry) =>
+              entry.stalled
+          )
+          .sort(
+            (a, b) =>
+              b.sessionsWithoutProgress -
+                a.sessionsWithoutProgress ||
+              a.name.localeCompare(
+                b.name
+              )
+          );
+
+        return {
+          id: group.id,
+
+          label: group.label,
+
+          trackedCount:
+            members.length,
+
+          stalled,
+
+          // Every exercise for this muscle is stuck: the muscle group
+          // itself has stopped progressing.
+          allStalled:
+            stalled.length > 0 &&
+            stalled.length ===
+              members.length,
+        };
+      }
+    ).filter(
+      (group) =>
+        group.stalled.length > 0
+    );
+
+  return {
+    byExerciseId,
+
+    groups,
+
+    trackedCount:
+      tracked.length,
   };
 }
 
@@ -1090,6 +1451,8 @@ const EMPTY_EXERCISE_FORM = {
   minReps: 5,
   maxReps: 8,
   targetRIR: "Failure",
+  // "" = work the muscle group out from the exercise name.
+  muscleGroup: "",
   optional: false,
   hasAlternative: false,
   alternatives: [""],
@@ -2692,6 +3055,43 @@ function App() {
     );
 
   // ============================================================
+  // STALLED EXERCISES
+  // ============================================================
+
+  // Which exercises (and muscle groups) have gone STALL_SESSION_COUNT
+  // sessions without beating their previous level. Re-runs when the
+  // program or history changes, not on the workout timer tick or draft
+  // autosaves (those only touch appMeta).
+  const stallReport =
+    useLiveQuery(
+      async () => {
+        const [
+          allSplits,
+          days,
+          allExercises,
+          sessions,
+          sets,
+        ] = await Promise.all([
+          db.splits.toArray(),
+          db.workoutDays.toArray(),
+          db.exercises.toArray(),
+          db.sessions.toArray(),
+          db.sets.toArray(),
+        ]);
+
+        return buildStallReport({
+          splits: allSplits,
+          days,
+          exercises:
+            allExercises,
+          sessions,
+          sets,
+        });
+      },
+      []
+    );
+
+  // ============================================================
   // MONTHLY UPPER / LOWER BODY PROGRESSION
   // ============================================================
 
@@ -3407,6 +3807,10 @@ function App() {
         exercise.targetRIR ??
         "Failure",
 
+      muscleGroup:
+        exercise.muscleGroup ||
+        "",
+
       optional:
         !!exercise.optional,
 
@@ -3499,6 +3903,13 @@ function App() {
 
       targetRIR:
         exerciseForm.targetRIR.trim(),
+
+      // "" keeps the group automatic (from each exercise's own name);
+      // an explicit choice applies to the alternatives too, since they
+      // stand in for the same movement.
+      muscleGroup:
+        exerciseForm.muscleGroup ||
+        "",
 
       optional:
         !!exerciseForm.optional,
@@ -7148,6 +7559,49 @@ function App() {
             }
           />
 
+          <label htmlFor="exercise-muscle-group">
+            Muscle group
+          </label>
+
+          <select
+            id="exercise-muscle-group"
+            className="form-input"
+            value={
+              exerciseForm.muscleGroup ||
+              ""
+            }
+            onChange={(
+              event
+            ) =>
+              change(
+                "muscleGroup",
+                event.target
+                  .value
+              )
+            }
+          >
+            <option value="">
+              Automatic (
+              {getMuscleGroupLabel(
+                inferMuscleGroup(
+                  exerciseForm.name
+                )
+              )}
+              )
+            </option>
+
+            {MUSCLE_GROUPS.map(
+              (group) => (
+                <option
+                  key={group.id}
+                  value={group.id}
+                >
+                  {group.label}
+                </option>
+              )
+            )}
+          </select>
+
           <label className="checkbox-row">
             <input
               type="checkbox"
@@ -7771,6 +8225,12 @@ function App() {
                       exercise={
                         selectedExercise
                       }
+                      stall={
+                        stallReport
+                          ?.byExerciseId[
+                          selectedExercise.id
+                        ]
+                      }
                       sets={
                         workoutSets[
                           selectedExercise.id
@@ -7860,6 +8320,12 @@ function App() {
                       exercise={
                         exercise
                       }
+                      stall={
+                        stallReport
+                          ?.byExerciseId[
+                          exercise.id
+                        ]
+                      }
                       sets={
                         workoutSets[
                           exercise.id
@@ -7907,6 +8373,12 @@ function App() {
                   <ExerciseWorkoutCard
                     exercise={
                       exercise
+                    }
+                    stall={
+                      stallReport
+                        ?.byExerciseId[
+                        exercise.id
+                      ]
                     }
                     sets={
                       workoutSets[
@@ -9038,6 +9510,122 @@ function App() {
       );
     }
 
+    // Muscle groups and exercises that have gone STALL_SESSION_COUNT
+    // sessions without beating their previous level. Nothing is shown
+    // until there is history to judge.
+    function renderStalledSection() {
+      if (
+        !stallReport ||
+        stallReport.trackedCount ===
+          0
+      ) {
+        return null;
+      }
+
+      return (
+        <section className="stalled-section">
+          <div className="overall-body-progress-heading">
+            <h2 className="section-title">
+              Stalled
+            </h2>
+
+            <p>
+              {stallReport.groups
+                .length > 0
+                ? `No new best in the last ${STALL_SESSION_COUNT} or more sessions.`
+                : `Nothing has gone ${STALL_SESSION_COUNT} sessions without progress.`}
+            </p>
+          </div>
+
+          {stallReport.groups.map(
+            (group) => (
+              <div
+                className="card stalled-group"
+                key={group.id}
+              >
+                <div className="stalled-group-top">
+                  <strong>
+                    {group.label}
+                  </strong>
+
+                  <span
+                    className={`tag ${
+                      group.allStalled
+                        ? "stalled"
+                        : ""
+                    }`}
+                  >
+                    {group.allStalled
+                      ? group.trackedCount ===
+                        1
+                        ? "Stalled"
+                        : `All ${group.trackedCount} stalled`
+                      : `${group.stalled.length} of ${group.trackedCount} stalled`}
+                  </span>
+                </div>
+
+                {group.stalled.map(
+                  (entry) => (
+                    <button
+                      className="stalled-row"
+                      key={
+                        entry.exerciseId
+                      }
+                      onClick={() => {
+                        setSelectedProgressExercise(
+                          entry.name
+                        );
+
+                        setProgressSearch(
+                          entry.name
+                        );
+
+                        window.scrollTo(
+                          0,
+                          0
+                        );
+                      }}
+                    >
+                      <div className="stalled-row-copy">
+                        <strong>
+                          {entry.name}
+                        </strong>
+
+                        <p>
+                          {entry.dayName}
+                          {", to beat "}
+                          {formatStallLevel(
+                            entry.level
+                          )}
+                          {" from "}
+                          {formatShortDate(
+                            entry.since
+                          )}
+                        </p>
+                      </div>
+
+                      <span className="stalled-count">
+                        {
+                          entry.sessionsWithoutProgress
+                        }{" "}
+                        sessions
+                      </span>
+
+                      <CaretRight
+                        size={16}
+                        weight="bold"
+                        aria-hidden
+                      />
+                    </button>
+                  )
+                )}
+              </div>
+            )
+          )}
+        </section>
+      );
+    }
+
     return (
       <div
         className={`app ${
@@ -9157,6 +9745,8 @@ function App() {
 
         {!selectedProgressExercise && (
           <>
+            {renderStalledSection()}
+
             <section className="overall-body-progress-section">
               <div className="overall-body-progress-heading">
                 <h2 className="section-title">
@@ -10162,6 +10752,7 @@ function SetNote({
 
 function ExerciseWorkoutCard({
   exercise,
+  stall,
   sets,
   previousInfo,
   updateSet,
@@ -10238,6 +10829,30 @@ function ExerciseWorkoutCard({
               </span>
             )}
           </p>
+
+          {/* From saved history only, so it stays put while today's sets
+              are being logged. */}
+          {stall?.stalled && (
+            <p className="stall-note">
+              <Warning
+                size={13}
+                weight="fill"
+                aria-hidden
+              />
+
+              <span>
+                No progress in{" "}
+                {
+                  stall.sessionsWithoutProgress
+                }{" "}
+                sessions. Beat{" "}
+                {formatStallLevel(
+                  stall.level
+                )}
+                .
+              </span>
+            </p>
+          )}
         </div>
 
         <div className="exercise-header-actions">

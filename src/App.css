@@ -1037,6 +1037,28 @@ button svg {
   font-weight: 600;
 }
 
+/* On a workout card: this exercise hasn't beaten its level lately. */
+.stall-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+
+  margin-top: 4px;
+
+  color: var(--yellow);
+
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.stall-note svg {
+  flex-shrink: 0;
+
+  margin-top: 2px;
+}
+
 .exercise-details {
   display: flex;
   flex-wrap: wrap;
@@ -2267,6 +2289,97 @@ button svg {
   color: var(--muted);
 
   font-size: 13px;
+}
+
+/* Stalled: muscle groups and exercises with no new best in the last
+   few sessions. Yellow, the same "needs a look" colour as skipped. */
+
+.stalled-section {
+  display: grid;
+  gap: 12px;
+
+  margin-bottom: 24px;
+}
+
+.stalled-group {
+  overflow: hidden;
+
+  padding: 0;
+}
+
+.stalled-group-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+
+  padding: 14px 16px 12px;
+}
+
+.stalled-group-top strong {
+  font-size: 16px;
+  font-weight: 750;
+}
+
+.tag.stalled {
+  background: var(--yellow-soft);
+  color: var(--yellow);
+}
+
+.stalled-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 10px;
+
+  width: 100%;
+  min-height: 58px;
+
+  padding: 10px 14px 10px 16px;
+
+  border: none;
+  border-top: 1px solid var(--line);
+
+  background: none;
+  color: var(--text);
+
+  text-align: left;
+}
+
+.stalled-row:active:not(:disabled) {
+  transform: none;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stalled-row-copy strong {
+  display: block;
+
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.stalled-row-copy p {
+  margin-top: 2px;
+
+  color: var(--muted);
+
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.stalled-count {
+  color: var(--yellow);
+
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+
+  white-space: nowrap;
+}
+
+.stalled-row svg {
+  color: var(--muted-dark);
 }
 
 /* Month to month */
