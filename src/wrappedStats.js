@@ -33,7 +33,7 @@ const DAY_MS = 86400000;
 
 const WEEK_MS = 7 * DAY_MS;
 
-// The year whose Wrapped is on show today: 15 December to 1 January,
+// The year whose Wrapped is on show today: 1 December to 1 January,
 // or null the rest of the year. On 1 January it is still last year's.
 export function getWrappedYear(
   now = new Date()
@@ -42,7 +42,7 @@ export function getWrappedYear(
 
   const day = now.getDate();
 
-  if (month === 11 && day >= 15) {
+  if (month === 11) {
     return now.getFullYear();
   }
 

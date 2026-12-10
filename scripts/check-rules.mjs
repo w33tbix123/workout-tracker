@@ -45,7 +45,8 @@ check("stall scenarios passing", stallOk, stallCases.length);
 check("progressCount 100x6,7,8,102.5x6,7", getStallState(perf([[100, 6], [100, 7], [100, 8], [102.5, 6], [102.5, 7]])).progressCount, 4);
 
 // ---- Wrapped window ----
-check("14 Dec", getWrappedYear(new Date(2026, 11, 14)), null);
+check("1 Dec", getWrappedYear(new Date(2026, 11, 1)), 2026);
+check("10 Dec", getWrappedYear(new Date(2026, 11, 10)), 2026);
 check("15 Dec", getWrappedYear(new Date(2026, 11, 15)), 2026);
 check("31 Dec", getWrappedYear(new Date(2026, 11, 31)), 2026);
 check("1 Jan", getWrappedYear(new Date(2027, 0, 1)), 2026);

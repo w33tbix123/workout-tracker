@@ -1273,7 +1273,7 @@ function App() {
     setProgressSearch,
   ] = useState("");
 
-  // The end-of-year Wrapped story (Home card, 15 December to 1 January).
+  // The end-of-year Wrapped story (Home card, 1 December to 1 January).
   const [
     wrappedOpen,
     setWrappedOpen,
@@ -2797,7 +2797,7 @@ function App() {
   // WRAPPED (end-of-year recap)
   // ============================================================
 
-  // The year on show, or null outside 15 December to 1 January. Worked
+  // The year on show, or null outside 1 December to 1 January. Worked
   // out once per launch; ?wrapped on the address previews it any time.
   const wrappedYear = useMemo(
     () =>
